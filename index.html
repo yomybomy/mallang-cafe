@@ -25,6 +25,18 @@ h2{font-size:19px;margin-bottom:10px}
 .coin{background:var(--yel);color:var(--yeld);border-radius:20px;padding:4px 12px;font-family:"Jua";font-size:16px}
 .hero{position:relative;border-radius:24px;overflow:hidden;border:3px solid #fff;box-shadow:0 6px 0 var(--line)}
 .hero img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover}
+.shelf{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:3px;justify-content:center;background:rgba(255,255,255,.86);border-radius:16px;padding:4px 6px;box-shadow:0 3px 0 var(--line)}
+.shelf img{flex:1 1 0;min-width:0;max-width:11.5%;aspect-ratio:1;object-fit:contain}
+.shelf img.off{filter:grayscale(1);opacity:.22}
+.shelf img.pop{animation:pop .9s ease-out}
+@keyframes pop{0%{transform:scale(.2) translateY(30px);opacity:0}55%{transform:scale(1.5) translateY(-10px);opacity:1}100%{transform:scale(1)}}
+.deco{position:absolute;inset:0;pointer-events:none}
+.deco .awn{position:absolute;left:0;right:0;top:0;height:16px;background:repeating-linear-gradient(90deg,#F6A6C1 0 20px,#fff 20px 40px);border-radius:0 0 14px 14px;box-shadow:0 3px 0 rgba(91,58,46,.15)}
+.deco .lights{position:absolute;left:6px;right:6px;display:flex;justify-content:space-around;font-size:12px;animation:tw 1.8s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.45}to{opacity:1}}
+.deco .plant{position:absolute;right:10px;bottom:56px;font-size:34px;filter:drop-shadow(0 2px 0 rgba(91,58,46,.25))}
+.deco .garden{position:absolute;left:10px;bottom:56px;font-size:24px;letter-spacing:2px;filter:drop-shadow(0 2px 0 rgba(91,58,46,.25))}
+.hero.aw .badge{top:24px}
 .badge{position:absolute;left:10px;top:10px;background:#fff;border-radius:16px;padding:8px 12px;min-width:150px;box-shadow:0 3px 0 var(--line)}
 .badge .lv{font-size:12px;color:var(--brown2)}
 .badge .nm{font-family:"Jua";font-size:17px;color:var(--pinkd)}
@@ -114,6 +126,8 @@ input[type=number]{width:80px}
 
   <div class="hero">
     <img id="heroImg" src="img/cafe1.png" alt="내 카페 모습">
+    <div class="deco" id="heroDeco"></div>
+    <div class="shelf" id="shelf" aria-label="진열대"></div>
     <div class="badge">
       <div class="lv" id="lvText">Lv.1</div>
       <div class="nm" id="lvName">작은 동네 카페</div>
@@ -349,6 +363,7 @@ function render(){
   $("cafeName").textContent=S.name;
   $("xpTotal").textContent="★ "+T.xp;
   $("heroImg").src=stageImg(lv);
+  renderHero();
   $("lvText").textContent="Lv."+lv+(lv===LEVELS.length?" · MAX":"");
   $("lvName").textContent=LEVELS[lv-1];
   const into=T.xp-(lv-1)*PER_LV;
@@ -401,6 +416,16 @@ function render(){
   $("history").textContent=S.results.length?"기록: "+S.results.map(r=>r.d.slice(5).replace("-","/")+" "+r.v+"%").join(" · "):"";
 }
 
+let popId=null;
+function bestStreak(){const ks=Object.keys(S.days).filter(exDone).sort();let best=0,run=0,prev=null;
+  ks.forEach(k=>{const d=new Date(k+"T00:00:00");run=prev&&Math.round((d-prev)/864e5)===1?run+1:1;if(run>best)best=run;prev=d});return best}
+function renderHero(){
+  $("shelf").innerHTML=MENU.map(m=>{const own=S.owned.includes(m.id);
+    return `<img src="img/${m.id}.png" class="${own?(popId===m.id?"pop":""):"off"}" alt="${own?m.n:""}" title="${own?m.n+" 판매 중":"아직 없는 메뉴"}">`}).join("");
+  popId=null;
+  const b=bestStreak(),aw=b>=7;
+  $("heroImg").parentElement.classList.toggle("aw",aw);
+  $("heroDeco").innerHTML=(aw?'<div class="awn"></div>':"")+(b>=14?`<div class="lights" style="top:${aw?18:4}px">${"✨".repeat(7).split("").join(" ")}</div>`:"")+(b>=3?'<div class="plant">🪴</div>':"")+(b>=30?'<div class="garden">🌷🌼🌸</div>':"")}
 function toggle(id){
   const it=ITEMS[id];if(!it)return;
   const tk=todayKey();const before=totals(),beforeLv=level(before.xp),beforeSt=streak();
@@ -439,7 +464,7 @@ function tapMenu(id){
   if(lack.length){modal(img,m.n,"재료가 더 필요해요: "+lack.join(", "),[{t:"닫기",cls:"ghost"}]);return}
   const cost=Object.entries(m.c).map(([k,n])=>ING[k].e+n).join(" ");
   modal(img,m.n+" 만들기",`재료 ${cost}를 써서 메뉴에 올릴까요? ★+${XP_M}`,[{t:"취소",cls:"ghost"},{t:"만들기",f:()=>{
-    const before=level(totals().xp);S.owned.push(id);save();render();toast(m.n+" 메뉴 추가!");setTimeout(()=>levelCheck(before),300)}}]);
+    const before=level(totals().xp);S.owned.push(id);popId=id;save();render();window.scrollTo({top:0,behavior:"smooth"});toast(m.n+" 메뉴 추가!");setTimeout(()=>levelCheck(before),300)}}]);
 }
 
 $("log").addEventListener("click",e=>{
