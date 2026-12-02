@@ -322,7 +322,7 @@ function streak(){let n=0,d=new Date();if(!exDone(key(d)))d.setDate(d.getDate()-
 function goodCount(a){return dayGain(a).xp/XP_I}
 
 function toast(t){const el=$("toast");el.textContent=t;el.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove("show"),1900)}
-function modal(img,title,text,btns){$("mImg").src=img||"";$("mImg").style.display=img?"":"none";$("mTitle").textContent=title;$("mText").textContent=text;const b=$("mBtns");b.innerHTML="";btns.forEach(x=>{const e=document.createElement("button");e.className="btn "+(x.cls||"");e.style.margin="0 4px";e.textContent=x.t;e.onclick=()=>{$("modal").classList.remove("show");x.f&&x.f()};b.appendChild(e)});$("modal").classList.add("show")}
+function modal(img,title,text,btns){$("mImg").src=img||"";$("mImg").style.display=img?"":"none";$("mTitle").textContent=title;$("mText").style.cssText="margin:6px 0 14px";$("mText").textContent=text;const b=$("mBtns");b.innerHTML="";btns.forEach(x=>{const e=document.createElement("button");e.className="btn "+(x.cls||"");e.style.margin="0 4px";e.textContent=x.t;e.onclick=()=>{$("modal").classList.remove("show");x.f&&x.f()};b.appendChild(e)});$("modal").classList.add("show")}
 
 const chip=(id,label,done,cls="")=>`<button class="chip ${cls} ${done.includes(id)?"on":""}" data-i="${id}" aria-pressed="${done.includes(id)}">${label}</button>`;
 let openMeal=null;
@@ -349,6 +349,7 @@ function renderLog(done){
         if(m==="l")h+=` <button class="link" data-mode="school">오늘 급식 먹었어요</button>`;
       }
       const hint=mealHint(i,m);if(hint)h+=`<div class="tip">${hint}</div>`;
+      if(i.any)h+=`<div style="margin-top:10px"><button class="btn y" data-fb="${m}">이 끼니 다 적었어요 · 피드백 받기</button></div>`;
     }
     h+=`</div>`});
   h+=`</div>`;
@@ -468,6 +469,7 @@ function tapMenu(id){
 }
 
 $("log").addEventListener("click",e=>{
+  const fb=e.target.closest("[data-fb]");if(fb){showFeedback(todayKey(),[fb.dataset.fb]);return}
   const ad=e.target.closest("[data-add]");if(ad){addFoodModal(ad.dataset.add);return}
   const mh=e.target.closest(".mhead");if(mh){openMeal=openMeal===mh.dataset.meal?"none":mh.dataset.meal;render();return}
   const md=e.target.closest("[data-mode]");if(md){const tk=todayKey();let a=(S.days[tk]||[]).filter(x=>x!=="l_school"&&x!=="l_self"&&!(ITEMS[x]&&ITEMS[x].school&&x!=="l_first"&&x!=="l_w"));
@@ -497,6 +499,55 @@ function addFoodModal(m){
   const cc=document.createElement("button");cc.className="btn ghost";cc.style.marginRight="8px";cc.textContent="닫기";cc.onclick=()=>$("modal").classList.remove("show");
   b.append(cc,ok);$("cfIn").focus()}
 function regCustom(){(S.custom||[]).forEach(({id,t,c})=>{if(FOOD[id])return;FOOD[id]={t,c};FOODS.push([id,t,c]);MEALS.forEach(([m])=>add(m+"_"+id,{meal:m,food:id}))})}
+/* ---------- 끼니 피드백 ---------- */
+function weekProtein(dk){let n=0;const base=new Date(dk+"T00:00:00");
+  for(let k=0;k<7;k++){const d=new Date(base);d.setDate(d.getDate()-k);const a=S.days[key(d)]||[];n+=MEALS.filter(([m])=>mealInfo(a,m).p).length}return n}
+function mealFeedback(dk,m){
+  const arr=S.days[dk]||[],i=mealInfo(arr,m),ml=MEALS.find(x=>x[0]===m)[1];
+  if(!i.any)return {ml,good:[],tips:["아직 이 끼니 기록이 없어요. 먹은 것을 고른 뒤 다시 눌러 주세요."]};
+  const good=[],tips=[];
+  const foods=arr.filter(id=>ITEMS[id]&&ITEMS[id].meal===m&&ITEMS[id].food).map(id=>ITEMS[id].food);
+  const cTypes=foods.filter(f=>FOOD[f].c==="c").length,guk=foods.includes("guk");
+  const info=MEALS.map(([x])=>mealInfo(arr,x)),pCnt=info.filter(x=>x.p).length,vCnt=info.filter(x=>x.v).length;
+  const flags={drink:arr.includes("x_drink"),dessert:arr.includes("x_dessert")||arr.includes("x_ice"),night:arr.includes("x_night"),alc:arr.includes("x_alc")};
+  // 이 끼니
+  if(i.p)good.push("단백질을 챙겼어요. 포만감이 오래가고 혈당이 천천히 올라요.");
+  else tips.push((i.c?"탄수화물 위주 구성이에요. ":"")+(guk?"국 속 건더기가 생선·고기·두부라면 그 칩도 눌러 주세요. 아니라면 ":"")+(m==="b"?"계란·두유·그릭요거트 중 하나만 더해도 좋아요.":"두부·계란·생선·고기 중 하나를 더해 보세요.")+(m!=="d"?" 다음 끼니에서 채워도 괜찮아요.":""));
+  if(i.v)good.push("채소를 챙겼어요."+(i.p?" 단백질까지 있어 균형 한 끼예요!":""));
+  else tips.push("채소가 빠졌어요. 나물·쌈·샐러드 중 한 가지만 곁들여도 좋아요.");
+  if(i.fs)good.push("과일을 적당히 먹었어요.");
+  if(i.fl)tips.push("과일은 한 번에 주먹 하나 정도가 좋아요. 견과나 요거트와 같이 먹으면 더 좋아요.");
+  if(cTypes>=2)tips.push("탄수화물이 두 종류예요(밥+면·빵 등). 한 종류로 하고 그 자리를 단백질·채소로 채워 보세요.");
+  if(guk&&!tips.some(t=>t.includes("국 속")))tips.push("국물은 염분이 많은 편이라 건더기 위주로 드시면 좋아요.");
+  if(m!=="b"&&i.v&&!i.school&&!arr.includes(m+"_first"))tips.push("다음엔 '채소 먼저 먹기'를 해 보세요. 같은 음식이어도 식후 혈당 오름이 줄어요.");
+  if(arr.includes(m+"_w"))good.push("식후 걷기까지 했어요. 최고예요!");
+  else if(m!=="b")tips.push("식후 10분만 걸어도 그 끼니 혈당이 내려가요.");
+  // 오늘 흐름
+  if(m==="l"){
+    if(!info[0].any)tips.push("오늘 아침 기록이 없어요. 안 드셨다면 점심에 단백질·채소를 꼭 챙겨 주세요. 끼니를 거르면 다음 끼니 혈당이 크게 오르고 간식이 당기기 쉬워요.");
+    else if(info[0].p&&i.p)good.push("아침·점심 모두 단백질을 챙겼어요.");
+    if(pCnt<2||!info[0].p)tips.push("오후 간식은 견과 한 줌이나 플레인 그릭요거트처럼 단백질이 있는 걸로 챙겨 보세요.")}
+  if(m==="d"){
+    good.push(`오늘 단백질 ${pCnt}/3끼, 채소 ${vCnt}/3끼예요.`);
+    if(pCnt<=1)tips.push("오늘은 단백질이 적었어요. 자기 전에 단백질 간식이 필요하면 두유·그릭요거트 한 컵이 좋아요. 내일 아침 계란이나 요거트로 시작해 봐요.");
+    if(exDone(dk))good.push("오늘 운동도 기록했어요.");else tips.push("오늘 운동 기록이 없어요. 저녁 후 10분 걷기 하나면 충분해요.");
+    const wp=weekProtein(dk);
+    if(wp>=17)good.push(`이번 주 단백질 챙긴 끼니가 ${wp}/21이에요. 훌륭해요!`);else if(wp<10)tips.push(`이번 주 단백질 챙긴 끼니가 ${wp}/21이에요. 아침만 바꿔도 일주일에 7끼가 늘어요.`)}
+  // 간식·음료 (오늘 기록 기준)
+  if(arr.includes("nodrink"))good.push("단음료를 안 마셨어요. 큰 일을 했어요!");
+  if(flags.drink)tips.push("오늘 단음료가 있었어요. 괜찮아요, 다음엔 무가당 라떼·탄산수로 한 번만 바꿔 보세요(대체 간식 칩).");
+  if(flags.dessert)tips.push("디저트가 있었어요. 먹더라도 식사 직후에 반 조각으로, 혼자 먹는 단독 디저트는 피하면 혈당이 덜 올라요.");
+  if(flags.night)tips.push("야식이 있었어요. 저녁에 단백질·채소를 늘리면 밤에 덜 당겨요.");
+  if(flags.alc)tips.push("술이 2잔 이상이었어요. 안주로 단백질·채소를 곁들이고 물도 같이 마셔요.");
+  return {ml,good:good.slice(0,4),tips:tips.slice(0,4)}}
+function showFeedback(dk,meals,after){
+  const li=a=>a.length?`<ul style="margin:4px 0 10px;padding-left:18px">${a.map(t=>`<li style="margin-bottom:3px">${esc(t)}</li>`).join("")}</ul>`:"";
+  const html=meals.map(m=>{const f=mealFeedback(dk,m);
+    return (meals.length>1?`<div class="jua" style="font-size:17px;color:var(--pinkd);margin-top:6px">${f.ml}</div>`:"")+
+      (f.good.length?`<div class="jua">👍 잘한 점</div>${li(f.good)}`:"")+(f.tips.length?`<div class="jua">💡 이렇게 해보면 좋아요</div>${li(f.tips)}`:"")}).join("");
+  modal("",meals.length>1?"식단 피드백":MEALS.find(x=>x[0]===meals[0])[1]+" 피드백","",[{t:"확인",f:after}]);
+  const t=$("mText");t.style.cssText="margin:6px 0 14px;max-height:52vh;overflow:auto;text-align:left;font-size:14px;line-height:1.5;color:var(--brown)";t.innerHTML=html}
+
 /* ---------- 기록 내보내기 (CSV) ---------- */
 function itemLabel(id){const it=ITEMS[id];if(!it)return null;
   if(it.food)return FOOD[it.food].t;
@@ -596,7 +647,9 @@ function applyParsed(dk,ids){
     arr=arr.filter(x=>x!=="l_school"&&!(ITEMS[x]&&ITEMS[x].school&&x!=="l_first"&&x!=="l_w"));if(!arr.includes("l_self"))arr.push("l_self")}
   let n=0;ids.forEach(id=>{if(!arr.includes(id)){arr.push(id);n++}});
   S.days[dk]=arr;save();render();$("qText").value="";
-  toast(n?`${n}개 기록했어요`:"이미 모두 기록돼 있어요");levelCheck(beforeLv)}
+  toast(n?`${n}개 기록했어요`:"이미 모두 기록돼 있어요");
+  const touched=MEALS.map(([m])=>m).filter(m=>ids.some(id=>id.startsWith(m+"_")));
+  if(n&&touched.length)showFeedback(dk,touched,()=>levelCheck(beforeLv));else levelCheck(beforeLv)}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 $("qHint").textContent=SR?"🎤를 누르고 말한 뒤 다시 누르면 글로 바뀌어요. 바뀐 글을 확인하고 '기록하기'를 눌러요.":"이 브라우저는 말하기 버튼이 없어요. 폰 키보드의 마이크(받아쓰기) 버튼으로 말해도 똑같이 돼요.";
 if(!SR)$("qMic").style.display="none";
