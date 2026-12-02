@@ -504,7 +504,7 @@ function weekProtein(dk){let n=0;const base=new Date(dk+"T00:00:00");
   for(let k=0;k<7;k++){const d=new Date(base);d.setDate(d.getDate()-k);const a=S.days[key(d)]||[];n+=MEALS.filter(([m])=>mealInfo(a,m).p).length}return n}
 function mealFeedback(dk,m){
   const arr=S.days[dk]||[],i=mealInfo(arr,m),ml=MEALS.find(x=>x[0]===m)[1];
-  if(!i.any)return {ml,good:[],tips:["아직 이 끼니 기록이 없어요. 먹은 것을 고른 뒤 다시 눌러 주세요."]};
+  if(!i.any)return {ml,good:[],tips:["아직 이 끼니 기록이 없어요. 먹은 것을 고른 뒤 다시 눌러 주세요."],sweet:[]};
   const good=[],tips=[];
   const foods=arr.filter(id=>ITEMS[id]&&ITEMS[id].meal===m&&ITEMS[id].food).map(id=>ITEMS[id].food);
   const cTypes=foods.filter(f=>FOOD[f].c==="c").length,guk=foods.includes("guk");
@@ -534,17 +534,30 @@ function mealFeedback(dk,m){
     const wp=weekProtein(dk);
     if(wp>=17)good.push(`이번 주 단백질 챙긴 끼니가 ${wp}/21이에요. 훌륭해요!`);else if(wp<10)tips.push(`이번 주 단백질 챙긴 끼니가 ${wp}/21이에요. 아침만 바꿔도 일주일에 7끼가 늘어요.`)}
   // 간식·음료 (오늘 기록 기준)
-  if(arr.includes("nodrink"))good.push("단음료를 안 마셨어요. 큰 일을 했어요!");
-  if(flags.drink)tips.push("오늘 단음료가 있었어요. 괜찮아요, 다음엔 무가당 라떼·탄산수로 한 번만 바꿔 보세요(대체 간식 칩).");
-  if(flags.dessert)tips.push("디저트가 있었어요. 먹더라도 식사 직후에 반 조각으로, 혼자 먹는 단독 디저트는 피하면 혈당이 덜 올라요.");
-  if(flags.night)tips.push("야식이 있었어요. 저녁에 단백질·채소를 늘리면 밤에 덜 당겨요.");
-  if(flags.alc)tips.push("술이 2잔 이상이었어요. 안주로 단백질·채소를 곁들이고 물도 같이 마셔요.");
-  return {ml,good:good.slice(0,4),tips:tips.slice(0,4)}}
+  // 간식·음료: 오늘 양뿐 아니라 최근 일주일·한 달 조절 정도를 같이 봐요
+  const sweet=[],wk=sweetStats(dk,7),mo=sweetStats(dk,30);
+  const weekGood=wk.rec>=4&&wk.sw<=1,monthGood=mo.rec>=14&&mo.sw<=4;
+  const cnt=(flags.drink?1:0)+(arr.includes("x_dessert")?1:0)+(arr.includes("x_ice")?1:0);
+  if(arr.includes("nodrink"))sweet.push("단음료를 안 마셨어요. 큰 일을 했어요!");
+  if(cnt>0){
+    const how=flags.drink&&!flags.dessert?"음료는 혈당이 빨리 오르니 작은 컵으로, 식사와 함께나 식후에 드세요.":"식사 직후에 천천히, 한 번에 반 조각~한 조각 정도로 즐기면 혈당이 덜 올라요.";
+    if(cnt>=2)sweet.push("오늘은 단 것이 여러 가지예요. 그럴 수 있어요. 내일은 한 가지만 두고, 당길 땐 대체 간식(견과·그릭요거트·무가당 라떼) 칩으로 바꿔 보세요.");
+    else if(monthGood)sweet.push(`최근 한 달 동안 단 간식을 아주 잘 조절했어요(기록한 ${mo.rec}일 중 ${mo.sw}일). 이 정도 간식은 보상으로 충분히 즐겨도 돼요. ${how}`);
+    else if(weekGood)sweet.push(`이번 주에 단 간식을 잘 조절했어요(최근 7일 중 ${wk.sw}일). 오늘 한 번은 괜찮아요. ${how}`);
+    else sweet.push("오늘 단 간식·음료가 있었어요. 괜찮아요. "+how+" 이번 주에 자주 있었다면 대체 간식 칩으로 한두 번 바꿔 보세요.")}
+  else if(m!=="b"&&(monthGood||weekGood)&&!arr.includes("nodessert"))sweet.push(`최근 ${monthGood?"한 달":"일주일"} 단 간식을 잘 조절하고 있어요. 먹고 싶은 게 있다면 식사 직후에 소량으로 즐겨도 좋아요. 참기만 하는 것보다 오래 가요.`);
+  if(arr.includes("nodessert")&&cnt===0)sweet.push("단독 디저트 없이 지냈어요. 좋아요!");
+  if(flags.night)sweet.push("야식이 있었어요. 저녁에 단백질·채소를 늘리면 밤에 덜 당겨요.");
+  if(flags.alc)sweet.push("술이 2잔 이상이었어요. 안주로 단백질·채소를 곁들이고 물도 같이 마셔요.");
+  return {ml,good:good.slice(0,4),tips:tips.slice(0,4),sweet:sweet.slice(0,3)}}
+function sweetStats(dk,n){let rec=0,sw=0;const base=new Date(dk+"T00:00:00");
+  for(let k=1;k<=n;k++){const d=new Date(base);d.setDate(d.getDate()-k);const a=S.days[key(d)]||[];if(a.length)rec++;if(a.some(x=>x==="x_drink"||x==="x_dessert"||x==="x_ice"))sw++}
+  return {rec,sw}}
 function showFeedback(dk,meals,after){
   const li=a=>a.length?`<ul style="margin:4px 0 10px;padding-left:18px">${a.map(t=>`<li style="margin-bottom:3px">${esc(t)}</li>`).join("")}</ul>`:"";
   const html=meals.map(m=>{const f=mealFeedback(dk,m);
     return (meals.length>1?`<div class="jua" style="font-size:17px;color:var(--pinkd);margin-top:6px">${f.ml}</div>`:"")+
-      (f.good.length?`<div class="jua">👍 잘한 점</div>${li(f.good)}`:"")+(f.tips.length?`<div class="jua">💡 이렇게 해보면 좋아요</div>${li(f.tips)}`:"")}).join("");
+      (f.good.length?`<div class="jua">👍 잘한 점</div>${li(f.good)}`:"")+(f.tips.length?`<div class="jua">💡 이렇게 해보면 좋아요</div>${li(f.tips)}`:"")+(f.sweet.length?`<div class="jua">🍰 간식·음료</div>${li(f.sweet)}`:"")}).join("");
   modal("",meals.length>1?"식단 피드백":MEALS.find(x=>x[0]===meals[0])[1]+" 피드백","",[{t:"확인",f:after}]);
   const t=$("mText");t.style.cssText="margin:6px 0 14px;max-height:52vh;overflow:auto;text-align:left;font-size:14px;line-height:1.5;color:var(--brown)";t.innerHTML=html}
 
