@@ -274,8 +274,7 @@ function mealInfo(arr,m){const has=id=>arr.includes(id);
   const fs=has(m+"_fruitS"),fl=has(m+"_fruitL");
   const any=foods.length>0||p||v||(school&&arr.some(id=>ITEMS[id]&&ITEMS[id].school));
   return {p,v,c,fs,fl,any,school}}
-function isSchool(arr){if(arr.includes("l_school"))return true;if(arr.includes("l_self"))return false;
-  const wd=new Date().getDay();if(wd===0||wd===6)return false;return !arr.some(id=>ITEMS[id]&&ITEMS[id].meal==="l"&&ITEMS[id].food)}
+function isSchool(arr){return false} // 급식 모드는 없앴어요. 점심도 음식을 직접 골라요. (예전 기록은 그대로 읽어요)
 
 const MENU=[
  {id:"latte",n:"카페라떼",c:{milk:2,bean:2}},
@@ -344,9 +343,9 @@ function renderLog(done){
         h+=`<div class="sch"><div class="gt">급식은 메뉴를 고를 수 없으니, 내가 할 수 있는 것만 챙겨요.</div><div class="chips">`+SCHOOL.map(([id,t,c])=>{const on=done.includes(id);return `<button class="chip ${on?"on":""}" data-i="${id}" aria-pressed="${on}">${c?`<span class="dot" style="background:${CAT[c][1]}"></span>`:""}${t}</button>`}).join("")+`</div><button class="link" data-mode="self">급식 아닌 날 → 음식 직접 고르기</button></div>`;
       }else{
         ["c","p","v","f","s"].forEach(c=>{h+=`<div class="chips" style="margin-top:6px">`+FOODS.filter(f=>f[2]===c).map(([f])=>foodChip(m+"_"+f,FOOD[f],done)).join("")+`</div>`});
+        h+=`<div class="gt" style="margin-top:12px">한 그릇 메뉴 <span style="font-size:12px">(누르면 들어간 재료가 한꺼번에 켜져요. 채소가 많이 들었으면 채소 칩도 눌러 주세요)</span></div><div class="chips" style="margin-top:4px">`+DISH.map(([n,ids],k)=>`<button class="chip x ${ids.every(f=>done.includes(m+"_"+f))?"on":""}" data-dish="${k}" data-dm="${m}">${n}</button>`).join("")+`</div>`;
         h+=`<div class="chips" style="margin-top:10px">`+(m!=="b"?chipB(m+"_first","채소 먼저 먹기",done):"")+chipB(m+"_w","식후 10분 걷기",done)+`</div>`;
         h+=`<button class="link" data-add="${m}">+ 목록에 없는 음식 직접 추가</button>`;
-        if(m==="l")h+=` <button class="link" data-mode="school">오늘 급식 먹었어요</button>`;
       }
       const hint=mealHint(i,m);if(hint)h+=`<div class="tip">${hint}</div>`;
       if(i.any)h+=`<div style="margin-top:10px"><button class="btn y" data-fb="${m}">피드백 받기</button></div>`;
@@ -469,6 +468,7 @@ function tapMenu(id){
 }
 
 $("log").addEventListener("click",e=>{
+  const dh=e.target.closest("[data-dish]");if(dh){toggleDish(dh.dataset.dm,+dh.dataset.dish);return}
   const fb=e.target.closest("[data-fb]");if(fb){showFeedback(todayKey(),[fb.dataset.fb]);return}
   const ad=e.target.closest("[data-add]");if(ad){addFoodModal(ad.dataset.add);return}
   const mh=e.target.closest(".mhead");if(mh){openMeal=openMeal===mh.dataset.meal?"none":mh.dataset.meal;render();return}
@@ -599,10 +599,10 @@ $("exAll").addEventListener("click",()=>{const ks=Object.keys(S.days).filter(k=>
 /* ---------- 말·글로 한 번에 기록 ---------- */
 // "/"로 구분한 낱말 → 칩. 긴 낱말부터 먼저 찾아서 '북어국'은 북어+국, '김치'는 김과 따로 잡혀요.
 const DICT=[
- [["rice"],"밥/쌀밥/잡곡밥/현미밥/공기밥/비빔밥/볶음밥/덮밥/주먹밥/곤드레밥"],[["rice","mush"],"김밥"],[["rice","fish"],"초밥"],[["rice","guk"],"국밥"],
+ [["rice"],"밥/쌀밥/잡곡밥/현미밥/공기밥/주먹밥/곤드레밥"],[["rice","fish"],"초밥"],[["rice","guk"],"국밥"],
  [["nurung"],"누룽지"],
- [["bread"],"빵/떡/토스트/샌드위치/베이글/식빵/머핀/떡볶이/호떡"],[["bread","guk"],"떡국"],
- [["noodle"],"면/국수/라면/파스타/우동/짜장면/짬뽕/냉면/스파게티/칼국수/쫄면/수제비/비빔면"],
+ [["bread"],"빵/떡/토스트/베이글/식빵/머핀/호떡"],[["bread","guk"],"떡국"],
+ [["noodle"],"면/국수/파스타/우동/냉면/스파게티/칼국수/쫄면/수제비/비빔면"],[["noodle","fish","guk"],"짬뽕"],
  [["potato"],"고구마/감자/옥수수"],[["meat","guk"],"감자탕"],
  [["porridge"],"죽/호박죽/전복죽/흰죽"],
  [["egg"],"계란/달걀/에그/오믈렛/계란찜/계란말이/달걀말이/스크램블/프라이/후라이"],
@@ -623,6 +623,20 @@ const DICT=[
  [["@first"],"채소 먼저/채소먼저/야채 먼저/야채먼저/반찬 먼저/채소부터"],
  [["@w"],"걷기/산책/걸었"]
 ];
+// 한 그릇 메뉴: 누르면 들어간 재료 칩이 한꺼번에 켜져요. 채소가 조금만 들어가는 메뉴(짜장·카레 등)는 채소를 켜지 않아요.
+const DISH=[
+ ["카레·짜장·덮밥",["rice","meat"],"카레밥/카레라이스/카레/짜장밥/짜장/덮밥/제육덮밥/불고기덮밥/치킨마요/규동"],
+ ["비빔밥",["rice","veg","egg"],"비빔밥"],
+ ["볶음밥",["rice","egg"],"볶음밥/계란볶음밥"],
+ ["김밥",["rice","egg"],"김밥"],
+ ["짜장면",["noodle","meat"],"짜장면"],
+ ["라면",["noodle","guk"],"라면"],
+ ["샌드위치",["bread","egg","veg"],"샌드위치"],
+ ["햄버거",["bread","meat"],"햄버거"],
+ ["피자",["bread","cheese"],"피자"],
+ ["떡볶이",["bread"],"떡볶이"]
+];
+DISH.forEach(([n,ids,kw])=>DICT.push([ids,kw]));
 const NEG=/^(안|못)$|안먹|못먹|안마|안드|못마|않|없|말고|빼고|제외|거름|걸렀/;
 const IGN=/(먹|마시|마셨|했|함$|드셨|드심|식후|오늘|조금|많이|약간|정도|같이|함께|그리고|아침|점심|저녁)/;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -675,6 +689,15 @@ else{let rec=null,on=false;$("qMic").addEventListener("click",()=>{
   rec.onresult=e=>{const t=[...e.results].map(r=>r[0].transcript).join(" ");const q=$("qText");q.value=(q.value?q.value+" ":"")+t};
   $("qErr").textContent="";try{rec.start()}catch(_){}})}
 (function(){const n=new Date();$("qDate").value=todayKey();$("qDate").max=todayKey();setRange(key(new Date(n.getFullYear(),n.getMonth(),1)),todayKey())})();
+function toggleDish(m,k){
+  const [n,fs]=DISH[k],ids=fs.map(f=>m+"_"+f).filter(id=>ITEMS[id]),tk=todayKey();
+  const prev=(S.days[tk]||[]).slice(),beforeLv=level(totals().xp);
+  const allOn=ids.every(id=>prev.includes(id));
+  const arr=allOn?prev.filter(id=>!ids.includes(id)):prev.concat(ids.filter(id=>!prev.includes(id)));
+  S.days[tk]=arr;
+  if(Object.values(totals().inv).some(v=>v<0)){S.days[tk]=prev;toast("이미 메뉴에 쓴 재료라 취소할 수 없어요");return}
+  save();render();
+  if(!allOn){toast(n+" → "+fs.map(f=>FOOD[f].t).join("·")+" 기록했어요");levelCheck(beforeLv)}}
 function ensureSchoolMarker(){const tk=todayKey(),a=S.days[tk]=S.days[tk]||[];if(isSchool(a)&&!a.includes("l_school"))a.push("l_school")}
 $("menu").addEventListener("click",e=>{const el=e.target.closest(".mi");if(el)tapMenu(el.dataset.m)});
 $("menu").addEventListener("keydown",e=>{if((e.key===" "||e.key==="Enter")&&e.target.dataset.m){e.preventDefault();tapMenu(e.target.dataset.m)}});
