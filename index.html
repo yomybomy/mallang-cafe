@@ -349,7 +349,7 @@ function renderLog(done){
         if(m==="l")h+=` <button class="link" data-mode="school">오늘 급식 먹었어요</button>`;
       }
       const hint=mealHint(i,m);if(hint)h+=`<div class="tip">${hint}</div>`;
-      if(i.any)h+=`<div style="margin-top:10px"><button class="btn y" data-fb="${m}">이 끼니 다 적었어요 · 피드백 받기</button></div>`;
+      if(i.any)h+=`<div style="margin-top:10px"><button class="btn y" data-fb="${m}">피드백 받기</button></div>`;
     }
     h+=`</div>`});
   h+=`</div>`;
