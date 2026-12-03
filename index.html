@@ -344,8 +344,12 @@ function renderLog(done){
       }else{
         ["c","p","v","f","s"].forEach(c=>{h+=`<div class="chips" style="margin-top:6px">`+FOODS.filter(f=>f[2]===c).map(([f])=>foodChip(m+"_"+f,FOOD[f],done)).join("")+`</div>`});
         h+=`<div class="gt" style="margin-top:12px">한 그릇 메뉴 <span style="font-size:12px">(누르면 들어간 재료가 한꺼번에 켜져요. 채소가 많이 들었으면 채소 칩도 눌러 주세요)</span></div><div class="chips" style="margin-top:4px">`+DISH.map(([n,ids],k)=>`<button class="chip x ${ids.every(f=>done.includes(m+"_"+f))?"on":""}" data-dish="${k}" data-dm="${m}">${n}</button>`).join("")+`</div>`;
+        const mine=myMenus(),isOn=c=>done.includes(m+"_n_"+c.id);
+        const shown=mine.filter(isOn).concat(mine.filter(c=>!isOn(c)).sort((a,b)=>(b.u||0)-(a.u||0))).slice(0,Math.max(5,mine.filter(isOn).length));
+        h+=`<div class="gt" style="margin-top:12px">내 메뉴 <span style="font-size:12px">(최근에 쓴 것만 보여요)</span></div>`+
+          (shown.length?`<div class="chips" style="margin-top:4px">`+shown.map(c=>`<button class="chip x ${isOn(c)?"on":""}" data-my="${c.id}" data-dm="${m}">${esc(c.t)}</button>`).join("")+`</div>`:"")+
+          (mine.length?`<button class="link" data-more="${m}">전체 보기·찾기·고치기 (${mine.length})</button> `:"")+`<button class="link" data-add="${m}">+ 목록에 없는 음식 추가</button>`;
         h+=`<div class="chips" style="margin-top:10px">`+(m!=="b"?chipB(m+"_first","채소 먼저 먹기",done):"")+chipB(m+"_w","식후 10분 걷기",done)+`</div>`;
-        h+=`<button class="link" data-add="${m}">+ 목록에 없는 음식 직접 추가</button>`;
       }
       const hint=mealHint(i,m);if(hint)h+=`<div class="tip">${hint}</div>`;
       if(i.any)h+=`<div style="margin-top:10px"><button class="btn y" data-fb="${m}">피드백 받기</button></div>`;
@@ -470,35 +474,71 @@ function tapMenu(id){
 $("log").addEventListener("click",e=>{
   const dh=e.target.closest("[data-dish]");if(dh){toggleDish(dh.dataset.dm,+dh.dataset.dish);return}
   const fb=e.target.closest("[data-fb]");if(fb){showFeedback(todayKey(),[fb.dataset.fb]);return}
-  const ad=e.target.closest("[data-add]");if(ad){addFoodModal(ad.dataset.add);return}
+  const my=e.target.closest("[data-my]");if(my){useMenu(my.dataset.dm,my.dataset.my);return}
+  const mo=e.target.closest("[data-more]");if(mo){moreModal(mo.dataset.more);return}
+  const ad=e.target.closest("[data-add]");if(ad){menuModal(ad.dataset.add,null,true);return}
   const mh=e.target.closest(".mhead");if(mh){openMeal=openMeal===mh.dataset.meal?"none":mh.dataset.meal;render();return}
   const md=e.target.closest("[data-mode]");if(md){const tk=todayKey();let a=(S.days[tk]||[]).filter(x=>x!=="l_school"&&x!=="l_self"&&!(ITEMS[x]&&ITEMS[x].school&&x!=="l_first"&&x!=="l_w"));
     if(md.dataset.mode==="school")a=a.filter(x=>!(ITEMS[x]&&ITEMS[x].meal==="l"&&ITEMS[x].food));
     a.push(md.dataset.mode==="school"?"l_school":"l_self");S.days[tk]=a;
     if(Object.values(totals().inv).some(n=>n<0)){toast("이미 메뉴에 쓴 재료라 바꿀 수 없어요");return}save();render();return}
   const el=e.target.closest(".chip");if(el){if(el.dataset.i.startsWith("l_s")||el.dataset.i==="l_first"||el.dataset.i==="l_w")ensureSchoolMarker();toggle(el.dataset.i)}});
-function addFoodModal(m){
-  modal("","음식 직접 추가","",[]);
-  const used=id=>Object.values(S.days).some(a=>MEALS.some(([mm])=>a.includes(mm+"_"+id)));
-  const list=(S.custom||[]).map(c=>`<span class="chip" style="cursor:default"><span class="dot" style="background:${CAT[c.c][1]}"></span>${c.t.replace(/</g,"&lt;")} <b data-del="${c.id}" style="cursor:pointer;padding:0 2px">×</b></span>`).join(" ");
-  $("mText").innerHTML=`<div class="gt" style="margin-bottom:8px">이름과 종류를 고르면 앞으로 모든 끼니에 칩으로 생겨요. 예: 북어국 → 단백질</div>
-  <input type="text" id="cfIn" maxlength="14" placeholder="예: 북어국" style="width:100%">
-  <div class="chips" id="cfCat" style="margin:10px 0 6px">${Object.entries(CAT).filter(([k])=>k!=="s").map(([k,[n,c]])=>`<button class="chip ${k==="p"?"on":""}" data-c="${k}"><span class="dot" style="background:${c}"></span>${n}</button>`).join("")}</div>
-  ${list?`<div class="gt" style="margin-top:10px">내가 추가한 음식 (×로 삭제)</div><div class="chips" id="cfList">${list}</div>`:""}`;
-  let cat="p";
-  $("cfCat").onclick=e=>{const b=e.target.closest("[data-c]");if(!b)return;cat=b.dataset.c;$("cfCat").querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===b))};
-  const cl=$("cfList");if(cl)cl.onclick=e=>{const d=e.target.closest("[data-del]");if(!d)return;const id=d.dataset.del;
-    if(used(id)){toast("기록에 쓴 음식이라 삭제할 수 없어요");return}
-    S.custom=S.custom.filter(c=>c.id!==id);delete FOOD[id];const i=FOODS.findIndex(f=>f[0]===id);if(i>=0)FOODS.splice(i,1);MEALS.forEach(([mm])=>delete ITEMS[mm+"_"+id]);
-    $("modal").classList.remove("show");save();render();toast("삭제했어요")};
-  const b=$("mBtns");
-  const ok=document.createElement("button");ok.className="btn";ok.textContent="추가하고 기록";
-  ok.onclick=()=>{const t=$("cfIn").value.trim();if(!t){$("cfIn").style.borderColor="#C0392B";return}
-    const id="u"+Date.now().toString(36);S.custom=S.custom||[];S.custom.push({id,t,c:cat});regCustom();
-    $("modal").classList.remove("show");save();toggle(m+"_"+id)};
-  const cc=document.createElement("button");cc.className="btn ghost";cc.style.marginRight="8px";cc.textContent="닫기";cc.onclick=()=>$("modal").classList.remove("show");
-  b.append(cc,ok);$("cfIn").focus()}
-function regCustom(){(S.custom||[]).forEach(({id,t,c})=>{if(FOOD[id])return;FOOD[id]={t,c};FOODS.push([id,t,c]);MEALS.forEach(([m])=>add(m+"_"+id,{meal:m,food:id}))})}
+/* ---------- 내 메뉴: 목록에 없는 음식을 기존 칩 묶음으로 저장 ---------- */
+// S.custom 항목: {id,t,f:[칩 id들],u:마지막 사용 시각, hide:삭제했지만 예전 기록에 이름이 남은 것}
+// 예전 방식 항목은 c(종류)를 갖고 있어요. 그 기록은 계속 계산되지만 칩으로는 보이지 않아요.
+function regCustom(){(S.custom||[]).forEach(c=>{
+  if(c.c&&!FOOD[c.id]){FOOD[c.id]={t:c.t,c:c.c};MEALS.forEach(([m])=>add(m+"_"+c.id,{meal:m,food:c.id}))}
+  MEALS.forEach(([m])=>{if(!ITEMS[m+"_n_"+c.id])add(m+"_n_"+c.id,{meal:m,menu:c.id})})})}
+function findMenu(id){return (S.custom||[]).find(c=>c.id===id)}
+function myMenus(){return (S.custom||[]).filter(c=>!c.hide)}
+function toggleSet(m,name,fs,marker){
+  const ids=fs.map(f=>m+"_"+f).filter(id=>ITEMS[id]).concat(marker?[marker]:[]),tk=todayKey();
+  const prev=(S.days[tk]||[]).slice(),beforeLv=level(totals().xp);
+  const allOn=marker?prev.includes(marker):ids.every(id=>prev.includes(id));
+  const arr=allOn?prev.filter(id=>!ids.includes(id)):prev.concat(ids.filter(id=>!prev.includes(id)));
+  S.days[tk]=arr;
+  if(Object.values(totals().inv).some(v=>v<0)){S.days[tk]=prev;toast("이미 메뉴에 쓴 재료라 취소할 수 없어요");return}
+  save();render();
+  if(!allOn){toast(name+" → "+fs.map(f=>FOOD[f].t).join("·")+" 기록했어요");levelCheck(beforeLv)}}
+function toggleDish(m,k){toggleSet(m,DISH[k][0],DISH[k][1],null)}
+function useMenu(m,id){const c=findMenu(id);if(!c)return;
+  if(!c.f||!c.f.length){menuModal(m,c,true);return}
+  c.u=Date.now();toggleSet(m,c.t,c.f,m+"_n_"+c.id)}
+function menuModal(m,c,record){
+  const sel=new Set(c&&c.f?c.f:[]);
+  modal("",c?"내 메뉴 고치기":"내 메뉴 추가","",[]);
+  $("mText").innerHTML=`<div class="gt" style="margin-bottom:8px;text-align:left">이름을 쓰고, 들어간 것을 모두 골라 주세요. 새 칩이 생기지 않고 고른 칩이 한꺼번에 켜져요.<br>예: 만두국 → 빵·떡 + 고기 + 국·찌개·탕</div>
+  <input type="text" id="cfIn" maxlength="14" placeholder="예: 만두국" style="width:100%">
+  <div class="chips" id="cfPick" style="margin:10px 0 4px;max-height:34vh;overflow:auto">${FOODS.map(([id,t,cc])=>`<button class="chip ${sel.has(id)?"on":""}" data-f="${id}"><span class="dot" style="background:${CAT[cc][1]}"></span>${t}</button>`).join("")}</div>
+  <div class="err" id="cfErr"></div>`;
+  $("cfIn").value=c?c.t:"";
+  $("cfPick").onclick=e=>{const b=e.target.closest("[data-f]");if(!b)return;const f=b.dataset.f;if(sel.has(f))sel.delete(f);else sel.add(f);b.classList.toggle("on",sel.has(f))};
+  const b=$("mBtns"),mk=(t,cls,fn)=>{const e=document.createElement("button");e.className="btn "+cls;e.style.margin="0 4px";e.textContent=t;e.onclick=fn;b.appendChild(e)};
+  const close=()=>$("modal").classList.remove("show");
+  mk("닫기","ghost",close);
+  if(c)mk("삭제","ghost",()=>{
+    const used=Object.values(S.days).some(a=>a.some(x=>x.endsWith("_n_"+c.id)||MEALS.some(([mm])=>x===mm+"_"+c.id)));
+    if(used)c.hide=true;else S.custom=S.custom.filter(x=>x!==c);
+    close();save();render();toast("내 메뉴에서 뺐어요"+(used?". 예전 기록은 그대로예요":""))});
+  mk(record?"저장하고 기록":"저장","",()=>{
+    const t=$("cfIn").value.trim();
+    if(!t){$("cfErr").textContent="이름을 써 주세요";return}
+    if(!sel.size){$("cfErr").textContent="들어간 것을 하나 이상 골라 주세요";return}
+    if(myMenus().some(x=>x!==c&&x.t===t)){$("cfErr").textContent="같은 이름의 메뉴가 이미 있어요";return}
+    S.custom=S.custom||[];
+    if(c){c.t=t;c.f=[...sel]}else{c={id:"u"+Date.now().toString(36),t,f:[...sel]};S.custom.push(c)}
+    regCustom();close();
+    if(record&&m)useMenu(m,c.id);else{save();render();toast("저장했어요")}});
+  if(!c)$("cfIn").focus()}
+function moreModal(m){
+  modal("","내 메뉴","",[{t:"닫기",cls:"ghost"}]);
+  $("mText").innerHTML=`<input type="text" id="mySearch" placeholder="이름으로 찾기" style="width:100%"><div id="myList" style="margin-top:8px;max-height:44vh;overflow:auto;text-align:left"></div>`;
+  const draw=()=>{const q=$("mySearch").value.trim(),done=S.days[todayKey()]||[];
+    $("myList").innerHTML=myMenus().filter(c=>c.t.includes(q)).sort((a,b)=>a.t.localeCompare(b.t,"ko")).map(c=>`<div style="display:flex;align-items:center;gap:8px;margin:5px 0"><button class="chip ${done.includes(m+"_n_"+c.id)?"on":""}" data-my="${c.id}" style="flex:1;text-align:left">${esc(c.t)} <span style="font-size:11px;opacity:.75">${(c.f||[]).map(f=>FOOD[f]?FOOD[f].t:"").join("·")||"재료 고르기 필요"}</span></button><button class="link" data-edit="${c.id}" style="padding:0">고치기</button></div>`).join("")||'<div class="sub">찾는 메뉴가 없어요</div>'};
+  draw();$("mySearch").oninput=draw;
+  $("myList").onclick=e=>{const ed=e.target.closest("[data-edit]"),a=e.target.closest("[data-my]");
+    if(ed){menuModal(null,findMenu(ed.dataset.edit),false);return}
+    if(a){$("modal").classList.remove("show");useMenu(m,a.dataset.my)}}}
 /* ---------- 끼니 피드백 ---------- */
 function weekProtein(dk){let n=0;const base=new Date(dk+"T00:00:00");
   for(let k=0;k<7;k++){const d=new Date(base);d.setDate(d.getDate()-k);const a=S.days[key(d)]||[];n+=MEALS.filter(([m])=>mealInfo(a,m).p).length}return n}
@@ -568,13 +608,14 @@ function itemLabel(id){const it=ITEMS[id];if(!it)return null;
   if(it.beh)return id.endsWith("_first")?"채소 먼저":"식후 걷기";
   if(it.school){const s=SCHOOL.find(x=>x[0]===id);return s?s[1]:null}
   if(it.marker)return id==="l_school"?"급식":null;
+  if(it.menu){const c=findMenu(it.menu);return c?"["+c.t+"]":null}
   return it.t||null}
 function exportRows(from,to){
   const head=["날짜","아침","점심","저녁","단백질 챙긴 끼니","채소 먹은 끼니","운동","간식·음료","대체 간식","생활 습관","솔직 기록"];
   const rows=[head];
   Object.keys(S.days).sort().filter(k=>k>=from&&k<=to&&S.days[k].length).forEach(k=>{
     const a=S.days[k];
-    const meal=m=>a.filter(id=>ITEMS[id]&&ITEMS[id].meal===m).map(itemLabel).filter(Boolean).join(", ");
+    const meal=m=>a.filter(id=>ITEMS[id]&&ITEMS[id].meal===m).sort((x,y)=>(ITEMS[y].menu?1:0)-(ITEMS[x].menu?1:0)).map(itemLabel).filter(Boolean).join(", ");
     const grp=g=>a.filter(id=>ITEMS[id]&&ITEMS[id].grp===g).map(itemLabel).filter(Boolean).join(", ");
     rows.push([k,meal("b"),meal("l"),meal("d"),MEALS.filter(([m])=>mealInfo(a,m).p).length,MEALS.filter(([m])=>mealInfo(a,m).v).length,grp("ex"),grp("sn"),grp("sub"),grp("life"),grp("x")])});
   return rows}
@@ -641,7 +682,7 @@ const NEG=/^(안|못)$|안먹|못먹|안마|안드|못마|않|없|말고|빼고|
 const IGN=/(먹|마시|마셨|했|함$|드셨|드심|식후|오늘|조금|많이|약간|정도|같이|함께|그리고|아침|점심|저녁)/;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function parseMeals(text,defMeal){
-  const kws=[];DICT.concat((S.custom||[]).map(c=>[[c.id],c.t])).forEach(([ids,w])=>w.split("/").forEach(x=>{x=x.trim();if(x)kws.push([x,ids])}));
+  const kws=[];DICT.concat((S.custom||[]).map(c=>[c.f&&c.f.length?c.f.concat(["@n:"+c.id]):c.c?[c.id]:[],c.t])).forEach(([ids,w])=>w.split("/").forEach(x=>{x=x.trim();if(x)kws.push([x,ids])}));
   kws.sort((a,b)=>b[0].length-a[0].length);
   const res={b:[],l:[],d:[]},skipped=[],unk=[];let m=defMeal;
   text.split(/(아침|조식|점심|중식|저녁|석식)/).forEach(p=>{
@@ -652,7 +693,7 @@ function parseMeals(text,defMeal){
       words.forEach((w,i)=>{
         if(neg.has(i)){if(w.length>=2&&!NEG.test(w))skipped.push(w);return}
         let s=w;kws.forEach(([k,ids])=>{k=k.replace(/\s+/g,"");while(s.includes(k)){s=s.replace(k," ");ids.forEach(id=>{
-          const full=id[0]==="@"?(id==="@first"?(m==="b"?null:m+"_first"):m+"_w"):m+"_"+id;
+          const full=id.startsWith("@n:")?m+"_n_"+id.slice(3):id[0]==="@"?(id==="@first"?(m==="b"?null:m+"_first"):m+"_w"):m+"_"+id;
           if(full&&ITEMS[full]&&!res[m].includes(full))res[m].push(full)})}});
         s.split(/\s+/).map(t=>t.replace(/(을|를|은|는|이|가|도|만|으로|로|에서|에)$/,"")).filter(t=>t.length>=2&&!IGN.test(t)&&!/\d/.test(t)).forEach(t=>{if(!unk.includes(t))unk.push(t)})})})});
   return {res,skipped,unk}}
@@ -689,15 +730,6 @@ else{let rec=null,on=false;$("qMic").addEventListener("click",()=>{
   rec.onresult=e=>{const t=[...e.results].map(r=>r[0].transcript).join(" ");const q=$("qText");q.value=(q.value?q.value+" ":"")+t};
   $("qErr").textContent="";try{rec.start()}catch(_){}})}
 (function(){const n=new Date();$("qDate").value=todayKey();$("qDate").max=todayKey();setRange(key(new Date(n.getFullYear(),n.getMonth(),1)),todayKey())})();
-function toggleDish(m,k){
-  const [n,fs]=DISH[k],ids=fs.map(f=>m+"_"+f).filter(id=>ITEMS[id]),tk=todayKey();
-  const prev=(S.days[tk]||[]).slice(),beforeLv=level(totals().xp);
-  const allOn=ids.every(id=>prev.includes(id));
-  const arr=allOn?prev.filter(id=>!ids.includes(id)):prev.concat(ids.filter(id=>!prev.includes(id)));
-  S.days[tk]=arr;
-  if(Object.values(totals().inv).some(v=>v<0)){S.days[tk]=prev;toast("이미 메뉴에 쓴 재료라 취소할 수 없어요");return}
-  save();render();
-  if(!allOn){toast(n+" → "+fs.map(f=>FOOD[f].t).join("·")+" 기록했어요");levelCheck(beforeLv)}}
 function ensureSchoolMarker(){const tk=todayKey(),a=S.days[tk]=S.days[tk]||[];if(isSchool(a)&&!a.includes("l_school"))a.push("l_school")}
 $("menu").addEventListener("click",e=>{const el=e.target.closest(".mi");if(el)tapMenu(el.dataset.m)});
 $("menu").addEventListener("keydown",e=>{if((e.key===" "||e.key==="Enter")&&e.target.dataset.m){e.preventDefault();tapMenu(e.target.dataset.m)}});
